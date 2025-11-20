@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>
+      ЛР2 — Гистограмма, линейное контрастирование, equalization (HTML/JS)
+    </title>
+    <style>
+      :root {
+        --bg: #0f1724;
+        --card: #0b1220;
+        --accent: #06b6d4;
+        --muted: #94a3b8;
+        --light: #e6eef6;
+      }
+
+      body {
+        margin: 0;
+        font-family: Inter, Segoe UI, Roboto, Arial;
+        background: linear-gradient(180deg, #071025, #071627);
+        color: var(--light);
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .wrap {
+        max-width: 1100px;
+        margin: 28px auto;
+        padding: 20px;
+      }
+
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: 20px;
+      }
+
+      .controls {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+        align-items: center;
+      }
+
+      .card {
+        background: linear-gradient(
+          180deg,
+          rgba(255, 255, 255, 0.02),
+          rgba(255, 255, 255, 0.01)
+        );
+        padding: 14px;
+        border-radius: 12px;
+        box-shadow: 0 6px 18px rgba(2, 6, 23, 0.6);
+      }
+
+      input[type="file"] {
+        display: none;
+      }
+
+      .btn {
+        background: var(--accent);
+        color: #022;
+        padding: 8px 12px;
+        border-radius: 8px;
+        border: none;
+        cursor: pointer;
+        font-weight: 600;
+      }
+
+      .btn.secondary {
+        background: transparent;
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        color: var(--light);
+      }
+
+      .layout {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+        margin-top: 18px;
+      }
+
+      .preview {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      canvas.image-canvas {
+        width: 100%;
+        height: auto;
+        border-radius: 8px;
+        background: #031016;
+      }
+
+      .row {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+
+      select,
+      label,
+      .small {
+        color: var(--light);
+      }
+
+      .histograms {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-top: 8px;
+      }
+
+      canvas.hist {
+        width: 100%;
+        height: 80px;
+        background: #021018;
+        border-radius: 6px;
+      }
+
+      .col {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .footer {
+        margin-top: 18px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      .info {
+        font-size: 13px;
+        color: var(--muted);
+      }
+
+      .test-images {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .test-images img {
+        width: 80px;
+        height: 60px;
+        object-fit: cover;
+        border-radius: 6px;
+        cursor: pointer;
+        opacity: 0.95;
+        border: 2px solid transparent;
+      }
+
+      .test-images img:hover {
+        transform: scale(1.02);
+        border-color: var(--accent);
+      }
+
+      .flex-between {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+
+      @media (max-width: 900px) {
+        .layout {
+          grid-template-columns: 1fr;
+        }
+        .histograms {
+          flex-direction: column;
+        }
+      }
+    </style>
+  </head>
+
+  <body>
+    <div class="wrap">
+      <header class="flex-between">
+        <h1>
+          ЛР2 — Гистограмма, линейное контрастирование и выравнивание
+          гистограммы
+        </h1>
+        <div class="controls">
+          <label class="card" style="cursor: pointer; padding: 8px 10px">
+            <input id="fileInput" type="file" accept="image/*" />
+            Загрузить изображение
+          </label>
+          <button id="resetBtn" class="btn secondary">Сброс</button>
+          <button id="downloadBtn" class="btn">Скачать результат</button>
+        </div>
+      </header>
+
+      <div style="margin-top: 12px" class="card">
+        <div class="row">
+          <div style="flex: 1">
+            <label class="info">Метод обработки</label>
+            <select
+              id="methodSelect"
+              style="
+                width: 100%;
+                padding: 8px;
+                border-radius: 8px;
+                background: transparent;
+                border: 1px solid rgba(255, 255, 255, 0.04);
+                color: var(--light);
+              "
+            >
+              <option value="linear">
+                Линейное контрастирование (stretch)
+              </option>
+              <option value="equalize_rgb">
+                Выравнивание гистограммы — по каналам RGB
+              </option>
+              <option value="equalize_lum">
+                Выравнивание гистограммы — только яркость (HSV)
+              </option>
+            </select>
+          </div>
+
+          <div style="width: 220px; margin-left: 12px">
+            <label class="info">Параметры</label>
+            <div style="display: flex; gap: 8px">
+              <input
+                id="lowClip"
+                type="number"
+                value="0"
+                min="0"
+                max="254"
+                style="
+                  width: 60px;
+                  padding: 6px;
+                  border-radius: 6px;
+                  background: rgba(255, 255, 255, 0.02);
+                  color: var(--light);
+                  border: 1px solid rgba(255, 255, 255, 0.03);
+                "
+              />
+              <input
+                id="highClip"
+                type="number"
+                value="255"
+                min="1"
+                max="255"
+                style="
+                  width: 60px;
+                  padding: 6px;
+                  border-radius: 6px;
+                  background: rgba(255, 255, 255, 0.02);
+                  color: var(--light);
+                  border: 1px solid rgba(255, 255, 255, 0.03);
+                "
+              />
+              <button id="applyBtn" class="btn">Применить</button>
+            </div>
+            <div class="info" style="margin-top: 6px">
+              low/high — ручная обрезка диапазона (для linear). По умолчанию
+              0–255.
+            </div>
+          </div>
+        </div>
+
+        <div style="margin-top: 12px" class="flex-between">
+          <div>
+            <div class="info">
+              Набор тестовых изображений (клик — загрузить):
+            </div>
+            <div class="test-images" id="testImages">
+              <!-- См. скрипт для добавления -->
+            </div>
+          </div>
+          <div style="text-align: right">
+            <div class="info">
+              Показываются: исходное, обработанное и гистограммы (R/G/B/lum).
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="layout">
+        <div class="preview card">
+          <div class="small info">Исходное изображение</div>
+          <canvas id="originalCanvas" class="image-canvas"></canvas>
+          <div class="histograms" id="origHists">
+            <canvas id="origR" class="hist" width="300" height="80"></canvas>
+            <canvas id="origG" class="hist" width="300" height="80"></canvas>
+            <canvas id="origB" class="hist" width="300" height="80"></canvas>
+            <canvas id="origL" class="hist" width="300" height="80"></canvas>
+          </div>
+        </div>
+
+        <div class="preview card">
+          <div class="small info">Обработанное изображение</div>
+          <canvas id="resultCanvas" class="image-canvas"></canvas>
+          <div class="histograms" id="resultHists">
+            <canvas id="resR" class="hist" width="300" height="80"></canvas>
+            <canvas id="resG" class="hist" width="300" height="80"></canvas>
+            <canvas id="resB" class="hist" width="300" height="80"></canvas>
+            <canvas id="resL" class="hist" width="300" height="80"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      /* ========= УТИЛИТЫ: загрузка, рисование, обработка ========== */
+
+      const fileInput = document.getElementById("fileInput");
+      const originalCanvas = document.getElementById("originalCanvas");
+      const resultCanvas = document.getElementById("resultCanvas");
+      const applyBtn = document.getElementById("applyBtn");
+      const resetBtn = document.getElementById("resetBtn");
+      const downloadBtn = document.getElementById("downloadBtn");
+      const methodSelect = document.getElementById("methodSelect");
+      const lowClip = document.getElementById("lowClip");
+      const highClip = document.getElementById("highClip");
+
+      let origImg = new Image();
+      let origImageData = null;
+      let currentResultData = null;
+
+      const testImages = [
+        {
+          title: "Темное",
+          url: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="100%" height="100%" fill="%23040d12"/><text x="20" y="40" fill="%23fff">Темное</text></svg>',
+        },
+        {
+          title: "Слабый контраст",
+          url: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="100%" height="100%" fill="%23929a9f"/><circle cx="200" cy="150" r="80" fill="%239fa3a6"/></svg>',
+        },
+        {
+          title: "Размытое",
+          url: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="100%" height="100%" fill="%23efefef"/><g fill="%23999"><circle cx="100" cy="80" r="40"/><circle cx="300" cy="200" r="60"/></g></svg>',
+        },
+      ];
+      const testContainer = document.getElementById("testImages");
+      testImages.forEach((t) => {
+        const img = document.createElement("img");
+        img.src = t.url;
+        img.title = t.title;
+        img.onclick = () => loadFromUrl(t.url);
+        testContainer.appendChild(img);
+      });
+
+      function resizeCanvasToImage(canvas, w, h) {
+        canvas.width = w;
+        canvas.height = h;
+        canvas.style.width = w + "px";
+        canvas.style.height = h + "px";
+        const ctx = canvas.getContext("2d");
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+      }
+
+      function drawImageOnCanvas(img, canvas) {
+        resizeCanvasToImage(canvas, img.width, img.height);
+        const ctx = canvas.getContext("2d");
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0);
+      }
+
+      function getImageDataFromCanvas(canvas) {
+        const ctx = canvas.getContext("2d");
+        return ctx.getImageData(0, 0, canvas.width, canvas.height);
+      }
+
+      fileInput.addEventListener("change", (e) => {
+        const f = e.target.files[0];
+        if (!f) return;
+        const url = URL.createObjectURL(f);
+        loadFromUrl(url, () => URL.revokeObjectURL(url));
+      });
+
+      function loadFromUrl(url, revokeCallback) {
+        origImg = new Image();
+        origImg.crossOrigin = "anonymous";
+        origImg.onload = () => {
+          drawImageOnCanvas(origImg, originalCanvas);
+          origImageData = getImageDataFromCanvas(originalCanvas);
+          drawImageOnCanvas(origImg, resultCanvas);
+          currentResultData = getImageDataFromCanvas(resultCanvas);
+          drawAllHistograms();
+          if (revokeCallback) setTimeout(revokeCallback, 200);
+        };
+        origImg.src = url;
+      }
+
+      function computeHistograms(imageData) {
+        const r = new Uint32Array(256),
+          g = new Uint32Array(256),
+          b = new Uint32Array(256),
+          l = new Uint32Array(256);
+        const data = imageData.data;
+        const n = data.length / 4;
+        for (let i = 0; i < data.length; i += 4) {
+          const R = data[i],
+            G = data[i + 1],
+            B = data[i + 2];
+          r[R]++;
+          g[G]++;
+          b[B]++;
+          const L = Math.round(0.299 * R + 0.587 * G + 0.114 * B);
+          l[L]++;
+        }
+        return {
+          r: Array.from(r),
+          g: Array.from(g),
+          b: Array.from(b),
+          l: Array.from(l),
+          total: n,
+        };
+      }
+
+      function drawHistogram(canvas, hist, color) {
+        const ctx = canvas.getContext("2d");
+        const w = canvas.width;
+        const h = canvas.height;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        const max = Math.max(...hist, 1);
+
+        ctx.fillStyle = "rgba(0,0,0,0)";
+        ctx.fillRect(0, 0, w, h);
+
+        const barW = w / 256;
+        for (let i = 0; i < 256; i++) {
+          const v = hist[i] / max;
+          const barH = Math.floor(v * (h - 2));
+          if (color === "r") ctx.fillStyle = "rgba(255,100,100,0.9)";
+          else if (color === "g") ctx.fillStyle = "rgba(120,255,140,0.9)";
+          else if (color === "b") ctx.fillStyle = "rgba(140,170,255,0.95)";
+          else ctx.fillStyle = "rgba(200,200,200,0.6)";
+          ctx.fillRect(i * barW, h - barH, barW + 0.2, barH);
+        }
+      }
+
+      function drawAllHistograms() {
+        if (!origImageData) return;
+        const orig = computeHistograms(origImageData);
+        drawHistogram(document.getElementById("origR"), orig.r, "r");
+        drawHistogram(document.getElementById("origG"), orig.g, "g");
+        drawHistogram(document.getElementById("origB"), orig.b, "b");
+        drawHistogram(document.getElementById("origL"), orig.l, "l");
+        if (currentResultData) {
+          const res = computeHistograms(currentResultData);
+          drawHistogram(document.getElementById("resR"), res.r, "r");
+          drawHistogram(document.getElementById("resG"), res.g, "g");
+          drawHistogram(document.getElementById("resB"), res.b, "b");
+          drawHistogram(document.getElementById("resL"), res.l, "l");
+        }
+      }
+
+      function linearStretch(imageData, low = 0, high = 255) {
+        const data = new Uint8ClampedArray(imageData.data);
+        const outData = new Uint8ClampedArray(data.length);
+        const denom = high - low || 1;
+        for (let i = 0; i < data.length; i += 4) {
+          for (let c = 0; c < 3; c++) {
+            let v = data[i + c];
+            let nv = Math.round(((v - low) * 255) / denom);
+            if (nv < 0) nv = 0;
+            if (nv > 255) nv = 255;
+            outData[i + c] = nv;
+          }
+          outData[i + 3] = data[i + 3];
+        }
+        return new ImageData(outData, imageData.width, imageData.height);
+      }
+
+      function equalizePerChannel(imageData) {
+        const data = imageData.data;
+        const outData = new Uint8ClampedArray(data.length);
+        const hR = new Uint32Array(256),
+          hG = new Uint32Array(256),
+          hB = new Uint32Array(256);
+        for (let i = 0; i < data.length; i += 4) {
+          hR[data[i]]++;
+          hG[data[i + 1]]++;
+          hB[data[i + 2]]++;
+        }
+        const n = imageData.width * imageData.height;
+        const cdfR = new Uint32Array(256),
+          cdfG = new Uint32Array(256),
+          cdfB = new Uint32Array(256);
+        let accR = 0,
+          accG = 0,
+          accB = 0;
+        for (let i = 0; i < 256; i++) {
+          accR += hR[i];
+          cdfR[i] = accR;
+          accG += hG[i];
+          cdfG[i] = accG;
+          accB += hB[i];
+          cdfB[i] = accB;
+        }
+        for (let i = 0; i < data.length; i += 4) {
+          outData[i] = Math.round(
+            (255 * (cdfR[data[i]] - cdfR[0])) / (n - cdfR[0] || 1)
+          );
+          outData[i + 1] = Math.round(
+            (255 * (cdfG[data[i + 1]] - cdfG[0])) / (n - cdfG[0] || 1)
+          );
+          outData[i + 2] = Math.round(
+            (255 * (cdfB[data[i + 2]] - cdfB[0])) / (n - cdfB[0] || 1)
+          );
+          outData[i + 3] = data[i + 3];
+        }
+        return new ImageData(outData, imageData.width, imageData.height);
+      }
+
+      function equalizeLuminanceHSV(imageData) {
+        const data = imageData.data;
+        const outData = new Uint8ClampedArray(data.length);
+        const histL = new Uint32Array(256);
+        const hsvs = new Array(data.length / 4);
+        for (let i = 0, k = 0; i < data.length; i += 4, k++) {
+          const r = data[i],
+            g = data[i + 1],
+            b = data[i + 2];
+          const hsv = rgbToHsv(r, g, b);
+          hsvs[k] = hsv;
+          const L = Math.round(hsv.v * 255);
+          histL[L]++;
+        }
+        const n = imageData.width * imageData.height;
+        const cdf = new Uint32Array(256);
+        let acc = 0;
+        for (let i = 0; i < 256; i++) {
+          acc += histL[i];
+          cdf[i] = acc;
+        }
+        for (let i = 0, k = 0; i < data.length; i += 4, k++) {
+          const h = hsvs[k].h,
+            s = hsvs[k].s;
+          const L = Math.round(hsvs[k].v * 255);
+          const newL = Math.round(
+            (255 * (cdf[L] - cdf[0])) / (n - cdf[0] || 1)
+          );
+          const newV = newL / 255.0;
+          const [R, G, B] = hsvToRgb(h, s, newV);
+          outData[i] = R;
+          outData[i + 1] = G;
+          outData[i + 2] = B;
+          outData[i + 3] = data[i + 3];
+        }
+        return new ImageData(outData, imageData.width, imageData.height);
+      }
+
+      /* ====== Color conversions ====== */
+      function rgbToHsv(r, g, b) {
+        r /= 255;
+        g /= 255;
+        b /= 255;
+        const max = Math.max(r, g, b),
+          min = Math.min(r, g, b);
+        let h = 0,
+          s = 0,
+          v = max;
+        const d = max - min;
+        s = max === 0 ? 0 : d / max;
+        if (d !== 0) {
+          if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+          else if (max === g) h = (b - r) / d + 2;
+          else h = (r - g) / d + 4;
+          h *= 60;
+        } else h = 0;
+        return {
+          h: h,
+          s: s,
+          v: v,
+        };
+      }
+
+      function hsvToRgb(h, s, v) {
+        if (s === 0) {
+          const val = Math.round(255 * v);
+          return [val, val, val];
+        }
+        h = h / 60;
+        const i = Math.floor(h);
+        const f = h - i;
+        const p = v * (1 - s);
+        const q = v * (1 - s * f);
+        const t = v * (1 - s * (1 - f));
+        let r, g, b;
+        switch (i % 6) {
+          case 0:
+            r = v;
+            g = t;
+            b = p;
+            break;
+          case 1:
+            r = q;
+            g = v;
+            b = p;
+            break;
+          case 2:
+            r = p;
+            g = v;
+            b = t;
+            break;
+          case 3:
+            r = p;
+            g = q;
+            b = v;
+            break;
+          case 4:
+            r = t;
+            g = p;
+            b = v;
+            break;
+          case 5:
+            r = v;
+            g = p;
+            b = q;
+            break;
+        }
+        return [Math.round(r * 255), Math.round(g * 255), Math.round(b * 255)];
+      }
+
+      applyBtn.addEventListener("click", () => {
+        if (!origImageData) {
+          alert("Загрузите изображение сначала.");
+          return;
+        }
+        const method = methodSelect.value;
+        let outData = null;
+        if (method === "linear") {
+          const low = Number(lowClip.value) || 0;
+          const high = Number(highClip.value) || 255;
+          outData = linearStretch(origImageData, low, high);
+        } else if (method === "equalize_rgb") {
+          outData = equalizePerChannel(origImageData);
+        } else if (method === "equalize_lum") {
+          outData = equalizeLuminanceHSV(origImageData);
+        } else {
+          alert("Неизвестный метод");
+          return;
+        }
+        resizeCanvasToImage(
+          resultCanvas,
+          origImageData.width,
+          origImageData.height
+        );
+        const ctx = resultCanvas.getContext("2d");
+        ctx.putImageData(
+          outData,
+          0,
+          0,
+          0,
+          0,
+          resultCanvas.width,
+          resultCanvas.height
+        );
+        currentResultData = getImageDataFromCanvas(resultCanvas);
+        drawAllHistograms();
+      });
+
+      resetBtn.addEventListener("click", () => {
+        if (!origImageData) return;
+        drawImageOnCanvas(origImg, originalCanvas);
+        drawImageOnCanvas(origImg, resultCanvas);
+        currentResultData = getImageDataFromCanvas(resultCanvas);
+        drawAllHistograms();
+      });
+
+      downloadBtn.addEventListener("click", () => {
+        if (!currentResultData) {
+          alert("Нет результата для скачивания");
+          return;
+        }
+        const link = document.createElement("a");
+        link.download = "result.png";
+        link.href = resultCanvas.toDataURL("image/png");
+        link.click();
+      });
+
+      function initEmptyCanvas() {
+        const w = 640,
+          h = 360;
+        const placeholder = new Image();
+        placeholder.onload = () => {
+          origImg = placeholder;
+          drawImageOnCanvas(placeholder, originalCanvas);
+          origImageData = getImageDataFromCanvas(originalCanvas);
+          drawImageOnCanvas(placeholder, resultCanvas);
+          currentResultData = getImageDataFromCanvas(resultCanvas);
+          drawAllHistograms();
+        };
+        placeholder.src =
+          'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="' +
+          w +
+          '" height="' +
+          h +
+          '"><rect width="100%" height="100%" fill="%23061520"/><text x="20" y="40" font-size="20" fill="%23fff">Нажмите "Загрузить изображение" или выберите тестовое</text></svg>';
+      }
+      initEmptyCanvas();
+
+      function loadImageFileWithResize(file, callback) {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          const MAX = 1024;
+          let w = img.width,
+            h = img.height;
+          if (w > MAX || h > MAX) {
+            const ratio = Math.min(MAX / w, MAX / h);
+            w = Math.round(w * ratio);
+            h = Math.round(h * ratio);
+            const tmp = document.createElement("canvas");
+            tmp.width = w;
+            tmp.height = h;
+            tmp.getContext("2d").drawImage(img, 0, 0, w, h);
+            tmp.toBlob((blob) => {
+              const newUrl = URL.createObjectURL(blob);
+              callback(newUrl);
+              URL.revokeObjectURL(url);
+            }, "image/png");
+          } else {
+            callback(url);
+          }
+        };
+        img.src = url;
+      }
+
+      fileInput.addEventListener("change", (e) => {
+        const f = e.target.files[0];
+        if (!f) return;
+        loadImageFileWithResize(f, (url) => {
+          loadFromUrl(url, () => URL.revokeObjectURL(url));
+        });
+      });
+
+      document.addEventListener("dragover", (e) => e.preventDefault());
+      document.addEventListener("drop", (e) => {
+        e.preventDefault();
+        if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+          const f = e.dataTransfer.files[0];
+          loadImageFileWithResize(f, (url) =>
+            loadFromUrl(url, () => URL.revokeObjectURL(url))
+          );
+        }
+      });
+    </script>
+  </body>
+</html>
